@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Oltin vodiy 3D</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; background: #87ceeb; touch-action: none; font-family: sans-serif; user-select: none; -webkit-user-select: none; }
+  canvas { display: block; }
+  #kills { position: fixed; top: 8px; left: 8px; color: #ffeb3b; font-size: 16px; font-weight: bold; text-shadow: 0 0 4px #000; pointer-events: none; z-index: 5; }
+  #hp { position: fixed; top: 8px; right: 8px; width: 140px; height: 16px; background: rgba(0,0,0,0.5); border: 2px solid #fff; border-radius: 8px; z-index: 5; overflow: hidden; }
+  #hpbar { height: 100%; width: 100%; background: #e53935; }
+  #stick { position: fixed; left: 24px; bottom: 24px; width: 130px; height: 130px; border-radius: 50%; background: rgba(255,255,255,0.18); border: 2px solid rgba(255,255,255,0.4); z-index: 5; touch-action: none; }
+  #knob { position: absolute; left: 40px; top: 40px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,0.65); }
+  .btn { position: fixed; width: 70px; height: 70px; border-radius: 50%; background: rgba(255,255,255,0.25); border: 2px solid rgba(255,255,255,0.6); color: #fff; font-size: 13px; font-weight: bold; display: flex; align-items: center; justify-content: center; z-index: 5; touch-action: none; text-shadow: 0 0 3px #000; }
+  #jump { right: 24px; bottom: 24px; }
+  #run { right: 24px; bottom: 110px; }
+  #hit { right: 104px; bottom: 60px; width: 84px; height: 84px; background: rgba(229,57,53,0.45); font-size: 16px; }
+  #shoot { right: 104px; bottom: 60px; width: 84px; height: 84px; background: rgba(255,193,7,0.5); font-size: 16px; display: none; }
+  #bagbtn { left: 8px; top: 36px; width: 56px; height: 56px; background: rgba(121,85,72,0.7); font-size: 12px; }
+  #wpnbtn { left: 72px; top: 36px; width: 56px; height: 56px; background: rgba(33,150,243,0.6); font-size: 11px; text-align: center; }
+  #msg { position: fixed; left: 0; right: 0; top: 40%; text-align: center; color: #fff; font-size: 28px; font-weight: bold; text-shadow: 0 0 6px #000; z-index: 6; display: none; }
+  #pick { position: fixed; left: 0; right: 0; top: 18%; text-align: center; color: #fff; font-size: 18px; font-weight: bold; text-shadow: 0 0 5px #000; z-index: 6; pointer-events: none; opacity: 0; transition: opacity 0.3s; }
+  #bag { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 78%; max-width: 420px; max-height: 70%; background: rgba(40,30,20,0.92); border: 3px solid #d7b98e; border-radius: 12px; z-index: 9; display: none; padding: 10px; overflow-y: auto; }
+  #bag h3 { margin: 0 0 8px 0; color: #ffe0b2; text-align: center; font-size: 16px; }
+  #grid { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; min-height: 70px; }
+  .slot { position: relative; width: 56px; height: 56px; background: rgba(255,255,255,0.15); border: 2px solid #a1887f; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 30px; }
+  .cnt { position: absolute; right: 3px; bottom: 1px; font-size: 14px; font-weight: bold; color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+  #bagclose { margin: 10px auto 0 auto; display: block; padding: 8px 22px; font-size: 14px; border-radius: 8px; border: none; background: #8d6e63; color: #fff; }
+  #empty { color: #bcaaa4; font-size: 14px; align-self: center; }
+</style>
+</head>
+<body>
+<div id="kills">Yengilgan: 0</div>
+<div id="hp"><div id="hpbar"></div></div>
+<div id="stick"><div id="knob"></div></div>
+<div class="btn" id="jump">SAKRA</div>
+<div class="btn" id="run">YUGUR</div>
+<div class="btn" id="hit">UR</div>
+<div class="btn" id="shoot">OT</div>
+<div class="btn" id="bagbtn">SUMKA</div>
+<div class="btn" id="wpnbtn">QILICH</div>
+<div id="msg"></div>
+<div id="pick"></div>
+<div id="bag"><h3>Sumka</h3><div id="grid"></div><button id="bagclose">Yopish</button></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+(function () {
+  var scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x87ceeb);
+  scene.fog = new THREE.Fog(0x87ceeb, 40, 120);
+  var camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 300);
+  var renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  document.body.appendChild(renderer.domElement);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x556b2f, 0.9));
+  var sun = new THREE.DirectionalLight(0xffffff, 0.6);
+  sun.position.set(30, 50, 20);
+  scene.add(sun);
+  var ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshLambertMaterial({ color: 0x4caf50 }));
+  ground.rotation.x = -Math.PI / 2;
+  scene.add(ground);
+
+  function seeded(n) { var x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); }
+  function mat(c) { return new THREE.MeshLambertMaterial({ color: c }); }
+  function box(w, h, d, c) { return new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c)); }
+  function ball(r, c) { return new THREE.Mesh(new THREE.SphereGeometry(r, 12, 12), mat(c)); }
+
+  for (var i = 0; i < 90; i++) {
+    var tx = (seeded(i + 1) - 0.5) * 300;
+    var tz = (seeded(i + 101) - 0.5) * 300;
+    if (Math.abs(tx) < 8 && Math.abs(tz) < 8) continue;
+    var tree = new THREE.Group();
+    var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.5, 3, 8), mat(0x8b5a2b));
+    trunk.position.y = 1.5;
+    var crown = new THREE.Mesh(new THREE.ConeGeometry(2.2, 5, 8), mat(0x2e7d32));
+    crown.position.y = 5;
+    tree.add(trunk); tree.add(crown);
+    tree.position.set(tx, 0, tz);
+    scene.add(tree);
+  }
+
+  // ODAM
+  var player = new THREE.Group();
+  var body = box(0.9, 1.1, 0.5, 0x1565c0); body.position.y = 1.35;
+  var head = ball(0.4, 0xffcc99); head.position.y = 2.2;
+  var eyeL = ball(0.07, 0x000000); eyeL.position.set(-0.15, 2.28, 0.36);
+  var eyeR = ball(0.07, 0x000000); eyeR.position.set(0.15, 2.28, 0.36);
+  var legL = box(0.35, 0.8, 0.4, 0x37474f); legL.position.set(-0.22, 0.4, 0);
+  var legR = box(0.35, 0.8, 0.4, 0x37474f); legR.position.set(0.22, 0.4, 0);
+  var armL = new THREE.Group();
+  var armLm = box(0.28, 0.95, 0.3, 0xffcc99); armLm.position.y = -0.4; armL.add(armLm);
+  armL.position.set(0.6, 1.8, 0);
+  var armR = new THREE.Group();
+  var armRm = box(0.28, 0.95, 0.3, 0xffcc99); armRm.position.y = -0.4; armR.add(armRm);
+  armR.position.set(-0.6, 1.8, 0);
+
+  var sword = new THREE.Group();
+  var blade = box(0.1, 1.3, 0.25, 0xcfd8dc); blade.position.y = -1.3;
+  var guard = box(0.45, 0.1, 0.12, 0xffc107); guard.position.y = -0.7;
+  var grip = box(0.1, 0.3, 0.1, 0x5d4037); grip.position.y = -0.5;
+  sword.add(blade); sword.add(guard); sword.add(grip);
+  sword.position.set(0, -0.7, 0.15);
+  sword.rotation.x = -Math.PI / 2;
+  armR.add(sword);
+
+  // KAMON: chap qo'lda (ekranda chap tomonda), qilich tanlanganda yashirin
+  var bow = new THREE.Group();
+  var bowArc = new THREE.Mesh(new THREE.TorusGeometry(0.55, 0.05, 6, 16, Math.PI), mat(0x8d6e63));
+  bowArc.rotation.z = Math.PI / 2;
+  var bowStr = box(0.02, 1.1, 0.02, 0xffffff);
+  bowStr.position.x = 0;
+  bow.add(bowArc); bow.add(bowStr);
+  bow.position.set(0, -0.8, 0.45);
+  bow.rotation.y = Math.PI / 2;
+  armL.add(bow);
+  bow.visible = false;
+
+  player.add(body); player.add(head); player.add(eyeL); player.add(eyeR);
+  player.add(legL); player.add(legR); player.add(armL); player.add(armR);
+  scene.add(player);
+
+  var mobs = [];
+
+  function addBar(group, y, width) {
+    var bg = new THREE.Mesh(new THREE.PlaneGeometry(width, 0.15), new THREE.MeshBasicMaterial({ color: 0x000000 }));
+    bg.position.y = y;
+    var fg = new THREE.Mesh(new THREE.PlaneGeometry(width, 0.15), new THREE.MeshBasicMaterial({ color: 0xff5252 }));
+    fg.position.y = y; fg.position.z = 0.01;
+    group.add(bg); group.add(fg);
+    return { bg: bg, fg: fg, w: width };
+  }
+
+  function makeAnimal(x, z, kind) {
+    var g = new THREE.Group();
+    var col = kind === 0 ? 0xffffff : (kind === 1 ? 0x8d6e63 : 0xffcc80);
+    var b = box(1.2, 0.8, 0.6, col); b.position.y = 0.9;
+    var h = box(0.45, 0.45, 0.45, col); h.position.set(0.75, 1.2, 0);
+    g.add(b); g.add(h);
+    var e1 = ball(0.06, 0x000000); e1.position.set(0.97, 1.28, 0.14);
+    var e2 = ball(0.06, 0x000000); e2.position.set(0.97, 1.28, -0.14);
+    g.add(e1); g.add(e2);
+    var legs = [];
+    for (var l = 0; l < 4; l++) {
+      var leg = box(0.15, 0.5, 0.15, 0x4e342e);
+      leg.position.set(l < 2 ? 0.4 : -0.4, 0.25, l % 2 ? 0.2 : -0.2);
+      g.add(leg); legs.push(leg);
+    }
+    var bar = addBar(g, 1.9, 1.0);
+    g.position.set(x, 0, z);
+    scene.add(g);
+    mobs.push({ type: 'animal', mesh: g, legs: legs, bar: bar, maxHp: 30, hp: 30, dir: seeded(x + z) * 6.28, t: 0, w: 0, stun: 0, kx: 0, kz: 0, respawn: 0, home: { x: x, z: z }, alive: true, drop: [['go\'sht', 2], ['jun', 1]] });
+  }
+
+  function makeSlime(x, z) {
+    var g = new THREE.Group();
+    var m = new THREE.Mesh(new THREE.SphereGeometry(0.8, 14, 10), new THREE.MeshLambertMaterial({ color: 0x66bb6a, transparent: true, opacity: 0.85 }));
+    m.scale.y = 0.7; m.position.y = 0.6;
+    g.add(m);
+    var bar = addBar(g, 1.7, 1.2);
+    g.position.set(x, 0, z);
+    scene.add(g);
+    mobs.push({ type: 'slime', mesh: g, body: m, bar: bar, maxHp: 30, hp: 30, speed: 2.5, dmg: 8, reach: 1.6, bob: seeded(x) * 6, cool: 0, stun: 0, kx: 0, kz: 0, respawn: 0, home: { x: x, z: z }, alive: true, drop: [['jele', 2]] });
+  }
+
+  function makeGoblin(x, z) {
+    var g = new THREE.Group();
+    var gb = box(0.8, 1.0, 0.45, 0x558b2f); gb.position.y = 1.0;
+    var gh = ball(0.38, 0x7cb342); gh.position.y = 1.8;
+    var ge1 = ball(0.07, 0xff1744); ge1.position.set(-0.14, 1.88, 0.32);
+    var ge2 = ball(0.07, 0xff1744); ge2.position.set(0.14, 1.88, 0.32);
+    var gl1 = box(0.3, 0.7, 0.35, 0x4e342e); gl1.position.set(-0.2, 0.35, 0);
+    var gl2 = box(0.3, 0.7, 0.35, 0x4e342e); gl2.position.set(0.2, 0.35, 0);
+    g.add(gb); g.add(gh); g.add(ge1); g.add(ge2); g.add(gl1); g.add(gl2);
+    var bar = addBar(g, 2.6, 1.2);
+    g.position.set(x, 0, z);
+    scene.add(g);
+    mobs.push({ type: 'goblin', mesh: g, body: g, bar: bar, legs: [gl1, gl2], maxHp: 60, hp: 60, speed: 3.6, dmg: 14, reach: 1.8, bob: 0, cool: 0, stun: 0, kx: 0, kz: 0, respawn: 0, home: { x: x, z: z }, alive: true, drop: [['tanga', 3]] });
+  }
+
+  for (var a = 0; a < 14; a++) makeAnimal((seeded(a + 501) - 0.5) * 160, (seeded(a + 601) - 0.5) * 160, a % 3);
+  for (var s = 0; s < 10; s++) {
+    var sx = (seeded(s + 701) - 0.5) * 140, sz = (seeded(s + 801) - 0.5) * 140;
+    if (Math.abs(sx) < 15 && Math.abs(sz) < 15) sx += 30;
+    makeSlime(sx, sz);
+  }
+  for (var gq = 0; gq < 6; gq++) {
+    var gx = (seeded(gq + 901) - 0.5) * 150, gz = (seeded(gq + 951) - 0.5) * 150;
+    if (Math.abs(gx) < 20 && Math.abs(gz) < 20) gx += 40;
+    makeGoblin(gx, gz);
+  }
+
+  // SUMKA
+  var ITEM_ICON = { 'go\'sht': '🍖', 'jun': '🧶', 'jele': '🟢', 'tanga': '🪙' };
+  var ITEM_COLOR = { 'go\'sht': 0xe57373, 'jun': 0xf5f5f5, 'jele': 0x66bb6a, 'tanga': 0xffd600 };
+  var inv = {};
+  try { inv = JSON.parse(localStorage.getItem('oltinVodiyBag') || '{}') || {}; } catch (e) { inv = {}; }
+
+  var gridEl = document.getElementById('grid');
+  var bagEl = document.getElementById('bag');
+  var pickEl = document.getElementById('pick');
+  var pickTimer = null;
+  function saveBag() { try { localStorage.setItem('oltinVodiyBag', JSON.stringify(inv)); } catch (e) {} }
+
+  function drawBag() {
+    gridEl.innerHTML = '';
+    var names = Object.keys(inv).filter(function (k) { return inv[k] > 0; });
+    if (!names.length) {
+      var em = document.createElement('div');
+      em.id = 'empty'; em.textContent = 'Sumka bo\'sh';
+      gridEl.appendChild(em);
+      return;
+    }
+    names.forEach(function (n) {
+      var slot = document.createElement('div');
+      slot.className = 'slot';
+      slot.textContent = ITEM_ICON[n] || '?';
+      var c = document.createElement('div');
+      c.className = 'cnt'; c.textContent = inv[n];
+      slot.appendChild(c);
+      gridEl.appendChild(slot);
+    });
+  }
+  document.getElementById('bagbtn').addEventListener('touchstart', function (e) { e.preventDefault(); drawBag(); bagEl.style.display = 'block'; }, { passive: false });
+  document.getElementById('bagbtn').addEventListener('click', function () { drawBag(); bagEl.style.display = 'block'; });
+  document.getElementById('bagclose').addEventListener('click', function () { bagEl.style.display = 'none'; });
+  document.getElementById('bagclose').addEventListener('touchstart', function (e) { e.preventDefault(); bagEl.style.display = 'none'; }, { passive: false });
+
+  var drops = [];
+  function spawnDrop(name, x, z) {
+    var m = box(0.5, 0.5, 0.5, ITEM_COLOR[name] || 0xffffff);
+    m.position.set(x + (Math.random() - 0.5) * 1.5, 0.6, z + (Math.random() - 0.5) * 1.5);
+    scene.add(m);
+    drops.push({ name: name, mesh: m, t: 0 });
+  }
+  function showPick(text) {
+    pickEl.textContent = text; pickEl.style.opacity = 1;
+    clearTimeout(pickTimer);
+    pickTimer = setTimeout(function () { pickEl.style.opacity = 0; }, 1200);
+  }
+
+  var hp = 100, dead = false, kills = 0;
+  var hpbar = document.getElementById('hpbar');
+  var msg = document.getElementById('msg');
+  var killsEl = document.getElementById('kills');
+  var camYaw = 0, camPitch = 0.35, camDist = 7;
+  var moveX = 0, moveY = 0, walkSpeed = 6, runSpeed = 11, running = false;
+  var velY = 0, onGround = true, walkT = 0, swingT = 0, swingHit = false;
+  var weapon = 'sword';
+  var shootCool = 0, shootAnim = 0;
+  var arrows = [];
+
+  var stick = document.getElementById('stick'), knob = document.getElementById('knob');
+  var stickId = null, stickCenter = { x: 0, y: 0 };
+  function resetKnob() { knob.style.left = '40px'; knob.style.top = '40px'; moveX = 0; moveY = 0; }
+  stick.addEventListener('touchstart', function (e) {
+    e.preventDefault();
+    var t = e.changedTouches[0]; stickId = t.identifier;
+    var r = stick.getBoundingClientRect();
+    stickCenter.x = r.left + r.width / 2; stickCenter.y = r.top + r.height / 2;
+  }, { passive: false });
+  stick.addEventListener('touchmove', function (e) {
+    e.preventDefault();
+    for (var k = 0; k < e.changedTouches.length; k++) {
+      var t = e.changedTouches[k];
+      if (t.identifier !== stickId) continue;
+      var dx = t.clientX - stickCenter.x, dy = t.clientY - stickCenter.y;
+      var len = Math.sqrt(dx * dx + dy * dy), max = 45;
+      if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+      knob.style.left = (40 + dx) + 'px'; knob.style.top = (40 + dy) + 'px';
+      moveX = dx / max; moveY = dy / max;
+    }
+  }, { passive: false });
+  function endStick(e) {
+    for (var k = 0; k < e.changedTouches.length; k++)
+      if (e.changedTouches[k].identifier === stickId) { stickId = null; resetKnob(); }
+  }
+  stick.addEventListener('touchend', endStick);
+  stick.addEventListener('touchcancel', endStick);
+
+  var jumpBtn = document.getElementById('jump'), runBtn = document.getElementById('run');
+  var hitBtn = document.getElementById('hit'), shootBtn = document.getElementById('shoot');
+  var wpnBtn = document.getElementById('wpnbtn');
+  function doJump() { if (onGround && !dead) { velY = 9; onGround = false; } }
+  function doHit() { if (swingT <= 0 && !dead) { swingT = 0.4; swingHit = false; } }
+
+  function doShoot() {
+    if (shootCool > 0 || dead) return;
+    shootCool = 0.45; shootAnim = 0.25;
+    var ar = new THREE.Group();
+    var shaft = box(0.06, 0.06, 1.0, 0x8d6e63);
+    var tip = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.25, 6), mat(0xcfd8dc));
+    tip.rotation.x = Math.PI / 2; tip.position.z = 0.6;
+    ar.add(shaft); ar.add(tip);
+    var fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
+    ar.position.set(player.position.x + fx * 0.8, player.position.y + 1.7, player.position.z + fz * 0.8);
+    ar.rotation.y = player.rotation.y;
+    scene.add(ar);
+    arrows.push({ mesh: ar, vx: fx * 30, vz: fz * 30, life: 1.6 });
+  }
+
+  function setWeapon(w) {
+    weapon = w;
+    sword.visible = (w === 'sword');
+    bow.visible = (w === 'bow');
+    hitBtn.style.display = (w === 'sword') ? 'flex' : 'none';
+    shootBtn.style.display = (w === 'bow') ? 'flex' : 'none';
+    wpnBtn.textContent = (w === 'sword') ? 'QILICH' : 'KAMON';
+  }
+  wpnBtn.addEventListener('touchstart', function (e) { e.preventDefault(); setWeapon(weapon === 'sword' ? 'bow' : 'sword'); }, { passive: false });
+  wpnBtn.addEventListener('click', function () { setWeapon(weapon === 'sword' ? 'bow' : 'sword'); });
+
+  jumpBtn.addEventListener('touchstart', function (e) { e.preventDefault(); doJump(); }, { passive: false });
+  hitBtn.addEventListener('touchstart', function (e) { e.preventDefault(); doHit(); }, { passive: false });
+  shootBtn.addEventListener('touchstart', function (e) { e.preventDefault(); doShoot(); }, { passive: false });
+  runBtn.addEventListener('touchstart', function (e) {
+    e.preventDefault(); running = !running;
+    runBtn.style.background = running ? 'rgba(255,193,7,0.6)' : 'rgba(255,255,255,0.25)';
+  }, { passive: false });
+
+  var lookId = null, lastLook = { x: 0, y: 0 };
+  renderer.domElement.addEventListener('touchstart', function (e) {
+    for (var k = 0; k < e.changedTouches.length; k++) {
+      var t = e.changedTouches[k];
+      if (lookId === null && t.clientX > window.innerWidth * 0.35 && t.clientY < window.innerHeight - 200) {
+        lookId = t.identifier; lastLook.x = t.clientX; lastLook.y = t.clientY;
+      }
+    }
+  }, { passive: false });
+  renderer.domElement.addEventListener('touchmove', function (e) {
+    e.preventDefault();
+    for (var k = 0; k < e.changedTouches.length; k++) {
+      var t = e.changedTouches[k];
+      if (t.identifier !== lookId) continue;
+      camYaw -= (t.clientX - lastLook.x) * 0.006;
+      camPitch += (t.clientY - lastLook.y) * 0.004;
+      camPitch = Math.max(0.05, Math.min(1.2, camPitch));
+      lastLook.x = t.clientX; lastLook.y = t.clientY;
+    }
+  }, { passive: false });
+  function endLook(e) {
+    for (var k = 0; k < e.changedTouches.length; k++)
+      if (e.changedTouches[k].identifier === lookId) lookId = null;
+  }
+  renderer.domElement.addEventListener('touchend', endLook);
+  renderer.domElement.addEventListener('touchcancel', endLook);
+
+  var keys = {};
+  window.addEventListener('keydown', function (e) {
+    keys[e.key.toLowerCase()] = true;
+    if (e.key === ' ') doJump();
+    if (e.key.toLowerCase() === 'f') { if (weapon === 'sword') doHit(); else doShoot(); }
+    if (e.key.toLowerCase() === 'q') setWeapon(weapon === 'sword' ? 'bow' : 'sword');
+  });
+  window.addEventListener('keyup', function (e) { keys[e.key.toLowerCase()] = false; });
+  window.addEventListener('resize', function () {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  function setHp(v) {
+    hp = Math.max(0, Math.min(100, v));
+    hpbar.style.width = hp + '%';
+    if (hp <= 0 && !dead) {
+      dead = true; msg.style.display = 'block';
+      msg.textContent = 'Yutqazdingiz! Qayta boshlanmoqda...';
+      setTimeout(function () {
+        player.position.set(0, 0, 0); hp = 100; hpbar.style.width = '100%';
+        dead = false; msg.style.display = 'none';
+      }, 2500);
+    }
+  }
+
+  function updateBar(en) {
+    var r = Math.max(0, en.hp / en.maxHp);
+    en.bar.fg.scale.x = Math.max(0.001, r);
+    en.bar.fg.position.x = -(1 - r) * en.bar.w / 2;
+  }
+
+  function killMob(en) {
+    en.alive = false; en.mesh.visible = false; en.respawn = 12;
+    if (en.type !== 'animal') { kills++; killsEl.textContent = 'Yengilgan: ' + kills; }
+    en.drop.forEach(function (d) {
+      for (var c = 0; c < d[1]; c++) spawnDrop(d[0], en.mesh.position.x, en.mesh.position.z);
+    });
+  }
+
+  function hurtMob(en, dmg, nx, nz, power) {
+    en.hp -= dmg;
+    en.stun = 1.0;
+    en.kx = nx * power; en.kz = nz * power;
+    updateBar(en);
+    if (en.hp <= 0) killMob(en);
+  }
+
+  function swordStrike() {
+    var fx = Math.sin(player.rotation.y), fz = Math.cos(player.rotation.y);
+    for (var n = 0; n < mobs.length; n++) {
+      var en = mobs[n];
+      if (!en.alive) continue;
+      var ex = en.mesh.position.x - player.position.x;
+      var ez = en.mesh.position.z - player.position.z;
+      var d = Math.sqrt(ex * ex + ez * ez);
+      if (d > 3.2) continue;
+      var dotp = (ex * fx + ez * fz) / (d || 1);
+      if (dotp < 0.2 && d > 1.2) continue;
+      var power = 6;
+      if (en.type === 'goblin' && Math.random() < 1 / 12) power = 26;
+      hurtMob(en, 20, ex / (d || 1), ez / (d || 1), power);
+    }
+  }
+
+  var clock = new THREE.Clock();
+  function animate() {
+    requestAnimationFrame(animate);
+    var dt = Math.min(clock.getDelta(), 0.05);
+    var ix = moveX, iy = moveY;
+    if (keys['a'] || keys['arrowleft']) ix -= 1;
+    if (keys['d'] || keys['arrowright']) ix += 1;
+    if (keys['w'] || keys['arrowup']) iy -= 1;
+    if (keys['s'] || keys['arrowdown']) iy += 1;
+    var isRun = running || keys['shift'];
+    var mag = Math.sqrt(ix * ix + iy * iy);
+    if (mag > 0.1 && !dead) {
+      if (mag > 1) { ix /= mag; iy /= mag; mag = 1; }
+      var spd = isRun ? runSpeed : walkSpeed;
+      var fwdX = -Math.sin(camYaw), fwdZ = -Math.cos(camYaw);
+      var rightX = Math.cos(camYaw), rightZ = -Math.sin(camYaw);
+      var dirX = rightX * ix + fwdX * (-iy), dirZ = rightZ * ix + fwdZ * (-iy);
+      player.position.x = Math.max(-190, Math.min(190, player.position.x + dirX * spd * mag * dt));
+      player.position.z = Math.max(-190, Math.min(190, player.position.z + dirZ * spd * mag * dt));
+      var targetRot = Math.atan2(dirX, dirZ);
+      var diff = targetRot - player.rotation.y;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      player.rotation.y += diff * Math.min(1, dt * 12);
+      walkT += dt * (isRun ? 16 : 10) * mag;
+      var sw = Math.sin(walkT) * (isRun ? 1.0 : 0.8);
+      legL.rotation.x = sw; legR.rotation.x = -sw;
+      armL.rotation.x = -sw; armR.rotation.x = sw * 0.4;
+    } else {
+      legL.rotation.x = 0; legR.rotation.x = 0; armL.rotation.x = 0; armR.rotation.x = 0;
+    }
+    if (!onGround) {
+      velY -= 24 * dt; player.position.y += velY * dt; armL.rotation.x = -2.4;
+      if (player.position.y <= 0) { player.position.y = 0; velY = 0; onGround = true; }
+    }
+    if (swingT > 0) {
+      swingT -= dt;
+      var p = 1 - swingT / 0.4;
+      armR.rotation.x = -0.5 - Math.sin(p * Math.PI) * 2.2;
+      if (!swingHit && p > 0.4) { swingHit = true; swordStrike(); }
+    }
+    // Kamon otganda chap qo'l oldinga ko'tariladi
+    shootCool -= dt;
+    if (shootAnim > 0) {
+      shootAnim -= dt;
+      armL.rotation.x = -1.5;
+    }
+
+    // O'qlar
+    for (var ai = arrows.length - 1; ai >= 0; ai--) {
+      var arw = arrows[ai];
+      arw.mesh.position.x += arw.vx * dt;
+      arw.mesh.position.z += arw.vz * dt;
+      arw.life -= dt;
+      var hit = false;
+      for (var mi = 0; mi < mobs.length; mi++) {
+        var mb = mobs[mi];
+        if (!mb.alive) continue;
+        var ax = mb.mesh.position.x - arw.mesh.position.x;
+        var az = mb.mesh.position.z - arw.mesh.position.z;
+        if (Math.sqrt(ax * ax + az * az) < 1.1) {
+          var l = Math.sqrt(arw.vx * arw.vx + arw.vz * arw.vz) || 1;
+          hurtMob(mb, 15, arw.vx / l, arw.vz / l, 5);
+          hit = true;
+          break;
+        }
+      }
+      if (hit || arw.life <= 0) {
+        scene.remove(arw.mesh);
+        arrows.splice(ai, 1);
+      }
+    }
+
+    for (var w = 0; w < mobs.length; w++) {
+      var en = mobs[w];
+      if (!en.alive) {
+        en.respawn -= dt;
+        if (en.respawn <= 0) {
+          en.alive = true; en.hp = en.maxHp; en.mesh.visible = true;
+          en.mesh.position.set(en.home.x, 0, en.home.z); updateBar(en);
+        }
+        continue;
+      }
+      var dx2 = player.position.x - en.mesh.position.x;
+      var dz2 = player.position.z - en.mesh.position.z;
+      var dist = Math.sqrt(dx2 * dx2 + dz2 * dz2) || 0.001;
+      if (en.stun > 0) {
+        en.stun -= dt;
+        en.mesh.position.x += en.kx * dt; en.mesh.position.z += en.kz * dt;
+        en.kx *= Math.max(0, 1 - 3 * dt); en.kz *= Math.max(0, 1 - 3 * dt);
+      } else if (en.type === 'animal') {
+        en.t -= dt;
+        if (en.t <= 0) { en.dir += (Math.random() - 0.5) * 2.5; en.t = 1 + Math.random() * 3; }
+        en.mesh.position.x = Math.max(-180, Math.min(180, en.mesh.position.x + Math.sin(en.dir) * 1.2 * dt));
+        en.mesh.position.z = Math.max(-180, Math.min(180, en.mesh.position.z + Math.cos(en.dir) * 1.2 * dt));
+        en.mesh.rotation.y = en.dir - Math.PI / 2;
+        en.w += dt * 8;
+        en.legs[0].rotation.z = Math.sin(en.w) * 0.5; en.legs[1].rotation.z = -Math.sin(en.w) * 0.5;
+        en.legs[2].rotation.z = -Math.sin(en.w) * 0.5; en.legs[3].rotation.z = Math.sin(en.w) * 0.5;
+      } else {
+        if (en.type === 'slime') {
+          en.bob += dt * 6; en.body.position.y = 0.6 + Math.abs(Math.sin(en.bob)) * 0.4;
+        } else {
+          en.bob += dt * 9;
+          en.legs[0].rotation.x = Math.sin(en.bob) * 0.6; en.legs[1].rotation.x = -Math.sin(en.bob) * 0.6;
+        }
+        if (dist < 22 && dist > en.reach - 0.2 && !dead) {
+          en.mesh.position.x += dx2 / dist * en.speed * dt;
+          en.mesh.position.z += dz2 / dist * en.speed * dt;
+        }
+        if (dist < 22) en.mesh.rotation.y = Math.atan2(dx2, dz2);
+        if (dist < en.reach && player.position.y < 1 && en.cool <= 0 && !dead) {
+          setHp(hp - en.dmg); en.cool = 1.2;
+        }
+        en.cool -= dt;
+      }
+      en.bar.bg.rotation.y = camYaw - en.mesh.rotation.y;
+      en.bar.fg.rotation.y = camYaw - en.mesh.rotation.y;
+    }
+
+    for (var di = drops.length - 1; di >= 0; di--) {
+      var dr = drops[di];
+      dr.t += dt;
+      dr.mesh.rotation.y += dt * 2;
+      dr.mesh.position.y = 0.6 + Math.sin(dr.t * 3) * 0.12;
+      var ddx = player.position.x - dr.mesh.position.x;
+      var ddz = player.position.z - dr.mesh.position.z;
+      if (Math.sqrt(ddx * ddx + ddz * ddz) < 1.6 && dr.t > 0.4) {
+        inv[dr.name] = (inv[dr.name] || 0) + 1;
+        saveBag();
+        showPick('+1 ' + dr.name);
+        scene.remove(dr.mesh);
+        drops.splice(di, 1);
+      }
+    }
+
+    var cx = player.position.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist;
+    var cy = player.position.y + 1.8 + Math.sin(camPitch) * camDist;
+    var cz = player.position.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist;
+    camera.position.set(cx, cy, cz);
+    camera.lookAt(player.position.x, player.position.y + 1.6, player.position.z);
+    renderer.render(scene, camera);
+  }
+  animate();
+})();
+</script>
+</body>
+</html>
